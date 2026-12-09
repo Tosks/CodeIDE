@@ -1,0 +1,14 @@
+{
+  "languages": [
+    {
+      "grammar": "textmate/cpp.tmLanguage.json",
+      "name": "cpp",
+      "scopeName": "source.cpp"
+    },
+    {
+      "grammar": "textmate/c.tmLanguage.json",
+      "name": "c",
+      "scopeName": "source.c"
+    }
+  ]
+}

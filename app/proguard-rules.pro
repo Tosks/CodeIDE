@@ -1,0 +1,4 @@
+-dontwarn org.slf4j.**
+-dontwarn javax.annotation.**
+-keep class io.github.rosemoe.sora.** { *; }
+-keep class io.github.rosemoe.sora.langs.textmate.** { *; }
