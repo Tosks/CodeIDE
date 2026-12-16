@@ -28,6 +28,7 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
@@ -74,11 +75,15 @@ public class MainActivity extends Activity {
     private LinearLayout rightPanel;
     private LinearLayout bottomPanel;
     private LinearLayout symbolBar;
+    private View leftRule;
+    private View rightRule;
     private LinearLayout fileList;
     private LinearLayout tabList;
     private HorizontalScrollView tabScroller;
     private ValueAnimator bottomAnimator;
     private LinearLayout sampleTabList;
+    private final List<TextView> outputTabs = new ArrayList<>();
+    private final List<View> outputTabBars = new ArrayList<>();
     private LinearLayout findBar;
     private FrameLayout editorContainer;
     private FrameLayout outputContent;
@@ -91,8 +96,7 @@ public class MainActivity extends Activity {
     private EditText sampleExpected;
     private EditText findQuery;
     private EditText replaceQuery;
-    private android.widget.Button runButton;
-    private android.widget.Button envButton;
+    private ImageView runButton;
 
     private String activeUri;
     private String selectedSampleId;
@@ -116,8 +120,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        workspace = new Workspace(this);
         store = new SampleStore(this);
+        Ui.applyTheme(resolveDark());
+        workspace = new Workspace(this);
         runner = new TermuxRunner(this);
         toolchain = new Toolchain(this);
         toolchain.ensureDirs();
@@ -133,6 +138,27 @@ public class MainActivity extends Activity {
         probeToolchainAsync();
     }
 
+    /** 0 跟随系统、1 深色、2 浅色。 */
+    private boolean resolveDark() {
+        int mode = store.themeMode();
+        if (mode == 1) return true;
+        if (mode == 2) return false;
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void openSettings() {
+        startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    private void paintSystemBars() {
+        getWindow().setStatusBarColor(Ui.PANEL);
+        getWindow().setNavigationBarColor(Ui.PANEL);
+        int flags = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if (!Ui.dark) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
     private void probeToolchainAsync() {
         if (!toolchain.installed()) { toolchainVersion = ""; return; }
         io.execute(() -> {
@@ -143,184 +169,271 @@ public class MainActivity extends Activity {
 
     private void showWelcome(String error) {
         disposeEditor();
-        root = Ui.column(this); root.setBackgroundColor(Ui.BG);
-        LinearLayout center = Ui.column(this); center.setGravity(Gravity.CENTER); center.setPadding(Ui.dp(this, 32), 0, Ui.dp(this, 32), 0);
-        TextView title = Ui.text(this, "Code IDE", 36, Ui.ACCENT); title.setGravity(Gravity.CENTER);
-        TextView subtitle = Ui.text(this, "纯 Java · 内置终端 · Android 平板 C / C++11 刷题 IDE", 15, Ui.TEXT); subtitle.setGravity(Gravity.CENTER); subtitle.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 28));
-        center.addView(title); center.addView(subtitle);
-        center.addView(Ui.button(this, "选择共享工作区", Ui.ACCENT, v -> pickWorkspace()), new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
-        LinearLayout gap = new LinearLayout(this); gap.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(this, 10))); center.addView(gap);
-        center.addView(Ui.button(this, "一键配置编译环境（约 90 MB，国内镜像）", Ui.ALT, v -> showEnvironment("首次安装 clang 工具链")), new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
-        String env = toolchain.installed() ? "编译环境：已就绪（" + Toolchain.abiName() + "）" : "编译环境：未安装";
-        TextView hint = Ui.text(this, "全部离线内置：无需安装 Termux。\n"
-                + env + "\n"
-                + "工作区用于保存源码与样例，建议选内部存储 Documents/CodeIDE。", 12, Ui.MUTED);
-        hint.setGravity(Gravity.CENTER); hint.setPadding(0, Ui.dp(this, 24), 0, 0); center.addView(hint);
-        if (error != null) { TextView errorView = Ui.text(this, error, 12, Ui.RED); errorView.setPadding(0, Ui.dp(this, 16), 0, 0); center.addView(errorView); }
+        root = Ui.column(this);
+        root.setBackgroundColor(Ui.PAPER);
+        LinearLayout center = Ui.column(this);
+        center.setGravity(Gravity.CENTER);
+        center.setPadding(Ui.dp(this, 40), 0, Ui.dp(this, 40), 0);
+        TextView title = Ui.text(this, "Code IDE", 26, Ui.INK);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setGravity(Gravity.CENTER);
+        TextView subtitle = Ui.text(this, "C / C++11 · 内置 clang 与终端", 14, Ui.MUTED);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 28));
+        center.addView(title);
+        center.addView(subtitle);
+
+        TextView pick = Ui.action(this, "选择工作区", v -> pickWorkspace());
+        pick.setGravity(Gravity.CENTER);
+        pick.setTextColor(Ui.ACCENT);
+        pick.setBackground(Ui.pressable(Ui.SELECTED, 0));
+        center.addView(pick, new LinearLayout.LayoutParams(-1, Ui.dp(this, 44)));
+        View gap = new View(this);
+        center.addView(gap, new LinearLayout.LayoutParams(-1, Ui.dp(this, 10)));
+        TextView setup = Ui.action(this, "配置编译环境（约 90 MB）", v -> showEnvironment("首次安装 clang 工具链"));
+        setup.setGravity(Gravity.CENTER);
+        setup.setBackground(Ui.pressable(Ui.ALT, 0));
+        center.addView(setup, new LinearLayout.LayoutParams(-1, Ui.dp(this, 44)));
+
+        String env = toolchain.installed() ? "编译环境已就绪 · " + Toolchain.abiName() : "编译环境未安装";
+        TextView hint = Ui.text(this, env + "\n全部离线内置，无需安装 Termux\n工作区建议选 Documents/CodeIDE", 12, Ui.MUTED);
+        hint.setGravity(Gravity.CENTER);
+        hint.setLineSpacing(Ui.dp(this, 3), 1f);
+        hint.setPadding(0, Ui.dp(this, 24), 0, 0);
+        center.addView(hint);
+        if (error != null) {
+            TextView errorView = Ui.text(this, error, 12, Ui.RED);
+            errorView.setPadding(0, Ui.dp(this, 16), 0, 0);
+            center.addView(errorView);
+        }
         root.addView(center, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
+        paintSystemBars();
         applySystemBarInsets();
     }
 
     private void buildIde() {
         disposeEditor();
-        root = Ui.column(this); root.setBackgroundColor(Ui.BG);
+        root = Ui.column(this);
+        root.setBackgroundColor(Ui.PAPER);
         buildToolbar();
-        root.addView(Ui.divider(this, false));
         buildTabs();
+        root.addView(Ui.rule(this));
         buildFindBar();
         LinearLayout main = Ui.row(this);
+        main.setBackgroundColor(Ui.PAPER);
+        main.setGravity(Gravity.TOP);
         buildFilePanel();
-        main.addView(leftPanel); main.addView(Ui.divider(this, true));
-        editorContainer = new FrameLayout(this); editorContainer.setBackgroundColor(Ui.BG);
+        leftRule = Ui.vrule(this);
+        main.addView(leftPanel);
+        main.addView(leftRule);
+        editorContainer = new FrameLayout(this);
+        editorContainer.setBackgroundColor(Ui.PAPER);
         try {
             editor = new EditorController(this);
             editor.editor.setTextSize(store.fontSize());
+            editor.editor.setLineNumberEnabled(store.lineNumbers());
+            editor.editor.setWordwrap(store.wordWrap());
             editorContainer.addView(editor.editor);
         } catch (Exception e) {
-            TextView error = Ui.text(this, "编辑器初始化失败：" + e.getMessage(), 14, Ui.RED); error.setPadding(24, 24, 24, 24); editorContainer.addView(error);
+            TextView error = Ui.text(this, "编辑器初始化失败：" + e.getMessage(), 14, Ui.RED);
+            error.setPadding(24, 24, 24, 24);
+            editorContainer.addView(error);
         }
         main.addView(editorContainer, new LinearLayout.LayoutParams(0, -1, 1));
-        main.addView(Ui.divider(this, true));
-        buildSamplesPanel(); main.addView(rightPanel);
+        rightRule = Ui.vrule(this);
+        main.addView(rightRule);
+        buildSamplesPanel();
+        main.addView(rightPanel);
         root.addView(main, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(Ui.divider(this, false));
-        buildOutputPanel(); root.addView(bottomPanel);
+        root.addView(Ui.rule(this));
+        buildOutputPanel();
+        root.addView(bottomPanel);
         buildSymbolBar();
         root.addView(symbolBar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 46)));
         buildStatusBar();
+        if (leftPanel != null) { leftPanel.setVisibility(showFiles ? View.VISIBLE : View.GONE); leftPanel.setTag(showFiles); }
+        if (rightPanel != null) { rightPanel.setVisibility(showSamples ? View.VISIBLE : View.GONE); rightPanel.setTag(showSamples); }
+        if (bottomPanel != null) { bottomPanel.setVisibility(outputVisible ? View.VISIBLE : View.GONE); bottomPanel.setTag(outputVisible); }
         setContentView(root);
+        paintSystemBars();
         applySystemBarInsets();
-        refreshVisibility(); refreshFiles(); refreshTabs(); refreshSampleTabs(); refreshOutput();
+        refreshVisibility();
+        refreshFiles();
+        refreshTabs();
+        refreshSampleTabs();
+        refreshOutput();
         if (getActive() != null && editor != null) editor.setDocument(getActive());
     }
 
     /**
-     * Wide screens keep a single row with the actions pushed to the right edge. Narrow screens get a
-     * primary row (brand + run controls, right aligned) and a scrollable secondary strip so nothing
-     * is clipped and the primary actions stay reachable.
+     * 一行 48dp：左侧菜单，中间文件名，右侧一串图标动作，主操作（运行）用强调色。
+     * 动作不再堆成按钮墙，图标按钮的触摸区固定 48dp，图标 18dp。
      */
     private void buildToolbar() {
-        LinearLayout column = Ui.column(this); column.setBackgroundColor(Ui.PANEL);
-        LinearLayout primary = Ui.row(this); primary.setBackgroundColor(Ui.PANEL);
-        primary.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 8), 0);
-        LinearLayout brand = Ui.column(this); brand.setGravity(Gravity.CENTER_VERTICAL);
-        TextView brandName = Ui.text(this, "Code IDE", 14, Ui.TEXT);
-        brandName.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        brandName.setSingleLine(true);
-        workspaceText = Ui.text(this, workspace.name, 10, Ui.MUTED);
+        LinearLayout bar = Ui.row(this);
+        bar.setBackgroundColor(Ui.PANEL);
+        bar.addView(Ui.iconButton(this, R.drawable.ic_menu, Ui.MUTED, v -> { showFiles = !showFiles; refreshVisibility(); }));
+        LinearLayout titleBox = Ui.column(this);
+        titleBox.setGravity(Gravity.CENTER_VERTICAL);
+        titleBox.setPadding(0, 0, Ui.dp(this, 8), 0);
+        TextView title = Ui.title(this, "Code IDE");
+        title.setSingleLine(true);
+        workspaceText = Ui.text(this, workspace.name, 11, Ui.MUTED);
         workspaceText.setSingleLine(true);
-        workspaceText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        workspaceText.setMaxWidth(Ui.dp(this, 140));
-        brand.addView(brandName); brand.addView(workspaceText);
-        primary.addView(brand, new LinearLayout.LayoutParams(-2, -1));
-        View gap = new View(this);
-        primary.addView(gap, new LinearLayout.LayoutParams(0, 1, 1f));
+        workspaceText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        titleBox.addView(title);
+        titleBox.addView(workspaceText);
+        bar.addView(titleBox, new LinearLayout.LayoutParams(0, -1, 1));
 
-        LinearLayout actions;
-        if (compact) {
-            runButton = Ui.button(this, "运行", Ui.ACCENT, v -> runSelected());
-            primary.addView(runButton);
-            primary.addView(Ui.button(this, "停止", Ui.RED, v -> stopRun()));
-            primary.addView(Ui.button(this, "终端", v -> { outputTab = TAB_TERMINAL; outputVisible = true; refreshVisibility(); refreshOutput(); }));
-            column.addView(primary, new LinearLayout.LayoutParams(-1, Ui.dp(this, 54)));
-
-            HorizontalScrollView scroller = new HorizontalScrollView(this);
-            scroller.setHorizontalScrollBarEnabled(false);
-            scroller.setBackgroundColor(Ui.PANEL);
-            actions = Ui.row(this); actions.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
-            scroller.addView(actions, new HorizontalScrollView.LayoutParams(-2, -1));
-            column.addView(scroller, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
-        } else {
-            actions = primary;
-            HorizontalScrollView wideScroll = new HorizontalScrollView(this);
-            wideScroll.setHorizontalScrollBarEnabled(false);
-            wideScroll.setFillViewport(true);
-            wideScroll.setBackgroundColor(Ui.PANEL);
-            wideScroll.addView(primary, new HorizontalScrollView.LayoutParams(-2, -1));
-            column.addView(wideScroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
-        }
-
-        actions.addView(Ui.button(this, "文件", v -> { showFiles = !showFiles; refreshVisibility(); }));
-        actions.addView(Ui.button(this, "撤销", v -> { if (editor != null) editor.undo(); }));
-        actions.addView(Ui.button(this, "重做", v -> { if (editor != null) editor.redo(); }));
-        actions.addView(Ui.button(this, "查找", v -> toggleFind()));
-        actions.addView(Ui.button(this, "保存", v -> saveActive(true)));
-        actions.addView(Ui.button(this, "格式化", v -> formatDocument()));
-        actions.addView(Ui.button(this, "样例", v -> { showSamples = !showSamples; refreshVisibility(); }));
-        actions.addView(Ui.button(this, "符号", v -> toggleSymbolBar()));
-        actions.addView(Ui.button(this, "全部运行", v -> runSamples(copySamples(samples))));
         if (!compact) {
-            runButton = Ui.button(this, "运行", Ui.ACCENT, v -> runSelected());
-            actions.addView(runButton);
-            actions.addView(Ui.button(this, "停止", Ui.RED, v -> stopRun()));
-            actions.addView(Ui.button(this, "终端", v -> { outputTab = TAB_TERMINAL; outputVisible = true; refreshVisibility(); refreshOutput(); }));
+            bar.addView(Ui.iconButton(this, R.drawable.ic_undo, Ui.MUTED, v -> { if (editor != null) editor.undo(); }));
+            bar.addView(Ui.iconButton(this, R.drawable.ic_redo, Ui.MUTED, v -> { if (editor != null) editor.redo(); }));
+            bar.addView(Ui.iconButton(this, R.drawable.ic_search, Ui.MUTED, v -> toggleFind()));
         }
-        envButton = Ui.button(this, "环境", v -> showEnvironment(null));
-        actions.addView(envButton);
-        root.addView(column, new LinearLayout.LayoutParams(-1, -2));
+        bar.addView(Ui.iconButton(this, R.drawable.ic_save, Ui.MUTED, v -> saveActive(true)));
+        runButton = Ui.iconButton(this, R.drawable.ic_run, Ui.ACCENT, v -> { if (isRunning()) stopRun(); else runSelected(); });
+        bar.addView(runButton);
+        bar.addView(Ui.iconButton(this, R.drawable.ic_settings, Ui.MUTED, v -> openSettings()));
+        root.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.TOOLBAR)));
+
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setBackgroundColor(Ui.PANEL);
+        strip.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        LinearLayout actions = Ui.row(this);
+        actions.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        actions.addView(Ui.action(this, "格式化", v -> formatDocument()));
+        actions.addView(Ui.action(this, "全部运行", v -> runSamples(copySamples(samples))));
+        actions.addView(Ui.action(this, "样例", v -> { showSamples = !showSamples; refreshVisibility(); }));
+        actions.addView(Ui.action(this, "符号", v -> toggleSymbolBar()));
+        actions.addView(Ui.action(this, "查找替换", v -> toggleFind()));
+        actions.addView(Ui.action(this, "新建", v -> showNewFile()));
+        actions.addView(Ui.action(this, "工作区", v -> pickWorkspace()));
+        actions.addView(Ui.action(this, "终端", v -> { outputTab = TAB_TERMINAL; outputVisible = true; refreshVisibility(); refreshOutput(); }));
+        actions.addView(Ui.action(this, "环境", v -> showEnvironment(null)));
+        actions.addView(Ui.action(this, "字体 −", v -> changeFont(-1)));
+        actions.addView(Ui.action(this, "字体 +", v -> changeFont(1)));
+        strip.addView(actions, new HorizontalScrollView.LayoutParams(-2, -1));
+        root.addView(strip, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.STRIP)));
+        root.addView(Ui.rule(this));
     }
 
     private void buildTabs() {
-        HorizontalScrollView scroll = new HorizontalScrollView(this); scroll.setHorizontalScrollBarEnabled(false); scroll.setBackgroundColor(Ui.BG);
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setBackgroundColor(Ui.PANEL);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         tabScroller = scroll;
-        tabList = Ui.row(this); scroll.addView(tabList); root.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 38)));
+        tabList = Ui.row(this);
+        scroll.addView(tabList);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 40)));
     }
 
     private void buildFindBar() {
-        findBar = Ui.row(this); findBar.setBackgroundColor(Ui.ALT); findBar.setPadding(Ui.dp(this, 6), Ui.dp(this, 3), Ui.dp(this, 6), Ui.dp(this, 3));
-        findQuery = Ui.edit(this, "查找", false); replaceQuery = Ui.edit(this, "替换为", false);
-        findBar.addView(findQuery, new LinearLayout.LayoutParams(Ui.dp(this, 220), Ui.dp(this, 42)));
-        findBar.addView(Ui.button(this, "查找", v -> { if (editor != null && !editor.find(findQuery.getText().toString())) toast("未找到"); }));
-        findBar.addView(replaceQuery, new LinearLayout.LayoutParams(Ui.dp(this, 200), Ui.dp(this, 42)));
-        findBar.addView(Ui.button(this, "全部替换", v -> {
+        findBar = Ui.column(this);
+        findBar.setBackgroundColor(Ui.PANEL);
+        LinearLayout line = Ui.row(this);
+        line.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        findQuery = Ui.edit(this, "查找", false);
+        replaceQuery = Ui.edit(this, "替换为", false);
+        line.addView(findQuery, new LinearLayout.LayoutParams(0, Ui.dp(this, 30), 1.2f));
+        View gap = new View(this);
+        line.addView(gap, new LinearLayout.LayoutParams(Ui.dp(this, 6), 1));
+        line.addView(replaceQuery, new LinearLayout.LayoutParams(0, Ui.dp(this, 30), 1f));
+        line.addView(Ui.action(this, "查找", v -> {
+            if (editor != null && !editor.find(findQuery.getText().toString())) toast("未找到");
+        }), new LinearLayout.LayoutParams(-2, Ui.dp(this, Ui.STRIP)));
+        line.addView(Ui.action(this, "全部替换", v -> {
             if (editor == null) return;
             int count = editor.replaceAll(findQuery.getText().toString(), replaceQuery.getText().toString());
-            Models.Document doc = getActive(); if (doc != null) doc.content = editor.text();
-            toast("已替换 " + count + " 处"); saveActive(false);
-        }));
-        findBar.addView(Ui.button(this, "关闭", v -> toggleFind()));
-        findBar.setVisibility(View.GONE); root.addView(findBar);
+            Models.Document doc = getActive();
+            if (doc != null) doc.content = editor.text();
+            toast("已替换 " + count + " 处");
+            saveActive(false);
+        }), new LinearLayout.LayoutParams(-2, Ui.dp(this, Ui.STRIP)));
+        ImageView closeFind = Ui.iconButton(this, R.drawable.ic_close, Ui.MUTED, v -> toggleFind());
+        closeFind.setPadding(Ui.dp(this, 11), Ui.dp(this, 11), Ui.dp(this, 11), Ui.dp(this, 11));
+        line.addView(closeFind, new LinearLayout.LayoutParams(Ui.dp(this, Ui.STRIP), -1));
+        findBar.addView(line, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.STRIP)));
+        findBar.addView(Ui.rule(this));
+        findBar.setVisibility(View.GONE);
+        root.addView(findBar, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void buildFilePanel() {
-        leftPanel = Ui.column(this); leftPanel.setBackgroundColor(Ui.PANEL);
+        leftPanel = Ui.column(this);
+        leftPanel.setBackgroundColor(Ui.PANEL);
         LinearLayout header = Ui.row(this);
-        TextView title = Ui.text(this, "资源管理器", 12, Ui.TEXT); title.setPadding(Ui.dp(this, 12), 0, 0, 0); header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        header.addView(Ui.button(this, "新建", v -> showNewFile())); header.addView(Ui.button(this, "刷新", v -> refreshFiles()));
-        leftPanel.addView(header, new LinearLayout.LayoutParams(-1, Ui.dp(this, 42))); leftPanel.addView(Ui.divider(this, false));
-        ScrollView scroll = new ScrollView(this); fileList = Ui.column(this); scroll.addView(fileList); leftPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        leftPanel.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, compact ? 170 : 220), -1));
+        TextView title = Ui.text(this, "资源管理器", 14, Ui.INK);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+        header.addView(Ui.iconButton(this, R.drawable.ic_create, Ui.MUTED, v -> showNewFile()));
+        header.addView(Ui.iconButton(this, R.drawable.ic_refresh, Ui.MUTED, v -> refreshFiles()));
+        leftPanel.addView(header, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.FOOTER)));
+        leftPanel.addView(Ui.rule(this));
+        ScrollView scroll = new ScrollView(this);
+        fileList = Ui.column(this);
+        fileList.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 8));
+        scroll.addView(fileList);
+        leftPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        leftPanel.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, compact ? 220 : 248), -1));
     }
 
     private void buildSamplesPanel() {
-        rightPanel = Ui.column(this); rightPanel.setBackgroundColor(Ui.PANEL);
-        LinearLayout header = Ui.row(this); TextView title = Ui.text(this, "样例", 12, Ui.TEXT); title.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        rightPanel = Ui.column(this);
+        rightPanel.setBackgroundColor(Ui.PANEL);
+        LinearLayout header = Ui.row(this);
+        TextView title = Ui.text(this, "样例", 14, Ui.INK);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        title.setPadding(Ui.dp(this, 14), 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        header.addView(Ui.button(this, "添加", v -> addSample()));
-        header.addView(Ui.button(this, "收起", v -> { showSamples = false; refreshVisibility(); }));
-        rightPanel.addView(header, new LinearLayout.LayoutParams(-1, Ui.dp(this, 42)));
-        HorizontalScrollView tabs = new HorizontalScrollView(this); tabs.setHorizontalScrollBarEnabled(false); sampleTabList = Ui.row(this); tabs.addView(sampleTabList);
+        header.addView(Ui.iconButton(this, R.drawable.ic_create, Ui.MUTED, v -> addSample()));
+        header.addView(Ui.iconButton(this, R.drawable.ic_collapse, Ui.MUTED, v -> { showSamples = false; refreshVisibility(); }));
+        rightPanel.addView(header, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.FOOTER)));
+        rightPanel.addView(Ui.rule(this));
+
+        HorizontalScrollView tabs = new HorizontalScrollView(this);
+        tabs.setHorizontalScrollBarEnabled(false);
+        tabs.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        sampleTabList = Ui.row(this);
+        tabs.addView(sampleTabList);
         rightPanel.addView(tabs, new LinearLayout.LayoutParams(-1, Ui.dp(this, 38)));
-        sampleName = Ui.edit(this, "样例名称", false); rightPanel.addView(sampleName, new LinearLayout.LayoutParams(-1, Ui.dp(this, 46)));
-        TextView inputLabel = Ui.text(this, "标准输入 stdin", 10, Ui.MUTED);
-        inputLabel.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), 0, Ui.dp(this, 2)); rightPanel.addView(inputLabel);
-        sampleInput = Ui.edit(this, "例如：\n5\n3 1 4 1 5", true); Ui.mono(sampleInput);
-        rightPanel.addView(sampleInput, new LinearLayout.LayoutParams(-1, 0, 3));
-        TextView expectedLabel = Ui.text(this, "标准输出（填入后运行即判题）", 10, Ui.MUTED);
-        expectedLabel.setPadding(Ui.dp(this, 12), Ui.dp(this, 6), 0, Ui.dp(this, 2)); rightPanel.addView(expectedLabel);
-        sampleExpected = Ui.edit(this, "例如：\n1 1 3 4 5", true); Ui.mono(sampleExpected);
-        rightPanel.addView(sampleExpected, new LinearLayout.LayoutParams(-1, 0, 2));
+
+        LinearLayout fields = Ui.column(this);
+        fields.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), 0);
+        sampleName = Ui.edit(this, "样例名称", false);
+        fields.addView(sampleName, new LinearLayout.LayoutParams(-1, Ui.dp(this, 34)));
+        TextView inputLabel = Ui.text(this, "标准输入 stdin", 12, Ui.MUTED);
+        inputLabel.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 3));
+        fields.addView(inputLabel);
+        sampleInput = Ui.edit(this, "例如：\n5\n3 1 4 1 5", true);
+        Ui.mono(sampleInput);
+        fields.addView(sampleInput, new LinearLayout.LayoutParams(-1, 0, 3));
+        TextView expectedLabel = Ui.text(this, "标准输出 · 填入后运行即判题", 12, Ui.MUTED);
+        expectedLabel.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 3));
+        fields.addView(expectedLabel);
+        sampleExpected = Ui.edit(this, "例如：\n1 1 3 4 5", true);
+        Ui.mono(sampleExpected);
+        fields.addView(sampleExpected, new LinearLayout.LayoutParams(-1, 0, 2));
+        rightPanel.addView(fields, new LinearLayout.LayoutParams(-1, 0, 1));
+
         sampleName.addTextChangedListener(sampleWatcher(0));
         sampleInput.addTextChangedListener(sampleWatcher(1));
         sampleExpected.addTextChangedListener(sampleWatcher(2));
-        LinearLayout actions = Ui.row(this); actions.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 8));
-        LinearLayout.LayoutParams primary = new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1); primary.rightMargin = Ui.dp(this, 8);
-        actions.addView(Ui.button(this, "填入并运行", Ui.ACCENT, v -> runSelected()), primary);
-        android.widget.Button remove = Ui.button(this, "删除", Ui.ALT, Ui.RED, v -> deleteSample());
-        actions.addView(remove, new LinearLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 44)));
+
+        LinearLayout actions = Ui.row(this);
+        actions.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 8));
+        android.widget.Button run = Ui.button(this, "填入并运行", Ui.ACCENT, v -> runSelected());
+        run.setTextColor(Ui.dark ? 0xFF10161F : Color.WHITE);
+        run.setTextSize(14);
+        LinearLayout.LayoutParams primary = new LinearLayout.LayoutParams(0, Ui.dp(this, 40), 1);
+        primary.rightMargin = Ui.dp(this, 8);
+        actions.addView(run, primary);
+        actions.addView(Ui.iconButton(this, R.drawable.ic_close, Ui.MUTED, v -> deleteSample()));
         rightPanel.addView(actions);
-        rightPanel.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, compact ? 240 : 300), -1));
+        rightPanel.setLayoutParams(new LinearLayout.LayoutParams(Ui.dp(this, compact ? 260 : 300), -1));
     }
 
     /** field: 0 = name, 1 = stdin, 2 = expected stdout. */
@@ -340,25 +453,63 @@ public class MainActivity extends Activity {
     }
 
     private void buildOutputPanel() {
-        bottomPanel = Ui.column(this); bottomPanel.setBackgroundColor(Ui.PANEL);
+        bottomPanel = Ui.column(this);
+        bottomPanel.setBackgroundColor(Ui.PANEL);
         LinearLayout header = Ui.row(this);
-        header.addView(Ui.button(this, "程序输出", v -> openTab(TAB_OUTPUT)));
-        header.addView(Ui.button(this, "问题", v -> openTab(TAB_PROBLEMS)));
-        header.addView(Ui.button(this, "编译日志", v -> openTab(TAB_COMPILE)));
-        header.addView(Ui.button(this, "终端", v -> openTab(TAB_TERMINAL)));
-        runStateText = Ui.text(this, runMessage, 11, Ui.MUTED); runStateText.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        outputTabs.clear();
+        outputTabBars.clear();
+        header.addView(outputTab("输出", TAB_OUTPUT));
+        header.addView(outputTab("问题", TAB_PROBLEMS));
+        header.addView(outputTab("编译日志", TAB_COMPILE));
+        header.addView(outputTab("终端", TAB_TERMINAL));
+        View spacer = new View(this);
+        header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
+        runStateText = Ui.text(this, runMessage, 12, Ui.MUTED);
         runStateText.setSingleLine(true);
+        runStateText.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
         header.addView(runStateText, new LinearLayout.LayoutParams(-2, -1));
-        header.addView(Ui.button(this, "复制", v -> copy("output", currentOutputText())));
-        header.addView(Ui.button(this, "收起", v -> { outputVisible = false; refreshVisibility(); }));
-        HorizontalScrollView headerScroll = new HorizontalScrollView(this);
-        headerScroll.setHorizontalScrollBarEnabled(false);
-        headerScroll.setFillViewport(true);
-        headerScroll.addView(header, new HorizontalScrollView.LayoutParams(-2, Ui.dp(this, 40)));
-        bottomPanel.addView(headerScroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 40))); bottomPanel.addView(Ui.divider(this, false));
-        panelHost = new FrameLayout(this); bottomPanel.addView(panelHost, new LinearLayout.LayoutParams(-1, 0, 1));
-        outputContent = new FrameLayout(this); panelHost.addView(outputContent, new FrameLayout.LayoutParams(-1, -1));
+        ImageView copy = Ui.iconButton(this, R.drawable.ic_copy, Ui.MUTED, v -> copy("output", currentOutputText()));
+        copy.setPadding(Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13));
+        header.addView(copy, new LinearLayout.LayoutParams(Ui.dp(this, Ui.FOOTER), -1));
+        ImageView collapse = Ui.iconButton(this, R.drawable.ic_collapse, Ui.MUTED, v -> { outputVisible = false; refreshVisibility(); });
+        collapse.setPadding(Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13));
+        header.addView(collapse, new LinearLayout.LayoutParams(Ui.dp(this, Ui.FOOTER), -1));
+        bottomPanel.addView(header, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.FOOTER)));
+        bottomPanel.addView(Ui.rule(this));
+        panelHost = new FrameLayout(this);
+        panelHost.setBackgroundColor(Ui.PAPER);
+        bottomPanel.addView(panelHost, new LinearLayout.LayoutParams(-1, 0, 1));
+        outputContent = new FrameLayout(this);
+        panelHost.addView(outputContent, new FrameLayout.LayoutParams(-1, -1));
         bottomPanel.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(this, 250)));
+    }
+
+    /** 输出面板的页签：选中时文字转正文色并亮起底部 2dp 指示条。 */
+    private View outputTab(String label, int tab) {
+        FrameLayout holder = new FrameLayout(this);
+        TextView view = Ui.text(this, label, 13, tab == outputTab ? Ui.INK : Ui.MUTED);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+        view.setBackground(Ui.pressable(0, 0));
+        view.setOnClickListener(v -> openTab(tab));
+        holder.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        View bar = new View(this);
+        bar.setBackgroundColor(Ui.ACCENT);
+        bar.setVisibility(tab == outputTab ? View.VISIBLE : View.GONE);
+        holder.addView(bar, new FrameLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, 2)), Gravity.BOTTOM));
+        outputTabs.add(view);
+        outputTabBars.add(bar);
+        holder.setLayoutParams(new LinearLayout.LayoutParams(-2, -1));
+        return holder;
+    }
+
+    private void syncOutputTabs() {
+        int[] order = {TAB_OUTPUT, TAB_PROBLEMS, TAB_COMPILE, TAB_TERMINAL};
+        for (int i = 0; i < outputTabs.size() && i < order.length; i++) {
+            boolean active = order[i] == outputTab;
+            outputTabs.get(i).setTextColor(active ? Ui.INK : Ui.MUTED);
+            outputTabBars.get(i).setVisibility(active ? View.VISIBLE : View.GONE);
+        }
     }
 
     /** Common C/C++ symbols; off by default on tablets, on by default on narrow screens. */
@@ -385,27 +536,39 @@ public class MainActivity extends Activity {
         hintNeutral(show ? "符号栏已开启" : "符号栏已关闭");
     }
 
-    private void openTab(int tab) { outputTab = tab; outputVisible = true; refreshVisibility(); refreshOutput(); }
+    private void openTab(int tab) { outputTab = tab; outputVisible = true; refreshVisibility(); syncOutputTabs(); refreshOutput(); }
 
     private void buildStatusBar() {
-        LinearLayout status = Ui.row(this); status.setBackgroundColor(Ui.ALT); status.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
-        statusText = Ui.text(this, "", 10, Ui.MUTED);
+        LinearLayout status = Ui.row(this);
+        status.setBackgroundColor(Ui.PANEL);
+        status.addView(Ui.rule(this), new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, .5f))));
+        LinearLayout bar = Ui.row(this);
+        statusText = Ui.text(this, "", 12, Ui.MUTED);
+        statusText.setSingleLine(true);
+        statusText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        statusText.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
         statusText.setOnClickListener(v -> showEnvironment(null));
-        status.addView(statusText, new LinearLayout.LayoutParams(0, -1, 1));
-        status.addView(Ui.button(this, "终端 / 输出", v -> { outputVisible = !outputVisible; refreshVisibility(); }));
-        root.addView(status, new LinearLayout.LayoutParams(-1, Ui.dp(this, 25)));
+        bar.addView(statusText, new LinearLayout.LayoutParams(0, -1, 1));
+        bar.addView(Ui.footAction(this, R.drawable.ic_document, outputVisible ? "收起" : "输出", v -> {
+            outputVisible = !outputVisible;
+            refreshVisibility();
+        }), new LinearLayout.LayoutParams(-2, -1));
+        bar.addView(Ui.footAction(this, R.drawable.ic_console, "终端", v -> openTab(TAB_TERMINAL)), new LinearLayout.LayoutParams(-2, -1));
+        status.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.FOOTER)));
+        root.addView(status, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void refreshVisibility() {
         animateSidePanel(leftPanel, showFiles, -1);
         animateSidePanel(rightPanel, showSamples, 1);
+        if (leftRule != null) leftRule.setVisibility(showFiles ? View.VISIBLE : View.GONE);
+        if (rightRule != null) rightRule.setVisibility(showSamples ? View.VISIBLE : View.GONE);
         animateBottomPanel(outputVisible);
         animateSymbolBar(showSymbols);
-        if (runButton != null) runButton.setText(isRunning() ? "运行中" : "运行");
-        if (envButton != null) {
-            boolean ready = toolchain.installed();
-            envButton.setVisibility(ready ? View.GONE : View.VISIBLE);
-            envButton.setText("环境");
+        if (runButton != null) {
+            runButton.setImageResource(isRunning() ? R.drawable.ic_stop : R.drawable.ic_run);
+            runButton.setColorFilter(isRunning() ? Ui.RED : Ui.ACCENT);
+            runButton.animate().alpha(1f).setDuration(120).start();
         }
     }
 
@@ -520,28 +683,57 @@ public class MainActivity extends Activity {
     }
 
     private void renderFileList() {
-        if (fileList == null) return; fileList.removeAllViews();
+        if (fileList == null) return;
+        fileList.removeAllViews();
         for (Models.SourceFile file : files) {
-            TextView item = Ui.text(this, (file.relativePath.contains("/") ? "  " : "") + file.name, 12, file.uri.toString().equals(activeUri) ? Ui.TEXT : Ui.MUTED);
-            item.setPadding(Ui.dp(this, 12 + 14 * count(file.relativePath, '/')), Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8));
             boolean active = file.uri.toString().equals(activeUri);
-            item.setBackground(Ui.ripple(this, active ? Ui.ALT : Ui.PANEL, 6));
-            item.setOnClickListener(v -> openFile(file)); fileList.addView(item);
+            int depth = count(file.relativePath, '/');
+            LinearLayout row = Ui.row(this);
+            row.setBackground(Ui.pressable(active ? Ui.SELECTED : 0, 0));
+            String lower = file.name.toLowerCase();
+            boolean code = lower.endsWith(".c") || lower.endsWith(".cpp") || lower.endsWith(".cc")
+                    || lower.endsWith(".h") || lower.endsWith(".hpp") || lower.endsWith(".java");
+            ImageView icon = Ui.icon(this, code ? R.drawable.ic_java : R.drawable.ic_document, 16,
+                    active ? Ui.ACCENT : Ui.MUTED);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(Ui.dp(this, 16), Ui.dp(this, 16));
+            iconParams.leftMargin = Ui.dp(this, 12 + Math.min(depth, 6) * 12);
+            iconParams.rightMargin = Ui.dp(this, 8);
+            row.addView(icon, iconParams);
+            TextView name = Ui.text(this, file.name, 13, active ? Ui.INK : Ui.MUTED);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            row.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
+            row.setOnClickListener(v -> openFile(file));
+            fileList.addView(row, new LinearLayout.LayoutParams(-1, Ui.dp(this, 38)));
         }
     }
 
     private void refreshTabs() {
-        if (tabList == null) return; tabList.removeAllViews();
+        if (tabList == null) return;
+        tabList.removeAllViews();
         for (Models.Document doc : openFiles) {
             boolean active = doc.file.uri.toString().equals(activeUri);
+            FrameLayout holder = new FrameLayout(this);
             LinearLayout tab = Ui.row(this);
-            tab.setBackground(Ui.ripple(this, active ? Ui.ALT : Ui.BG, 7));
-            TextView name = Ui.text(this, doc.file.name + (doc.dirty() ? " ●" : ""), 11, active ? Ui.TEXT : Ui.MUTED);
-            name.setSingleLine(true); name.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 6), 0);
-            tab.addView(name, new LinearLayout.LayoutParams(Ui.dp(this, 135), -1));
-            tab.addView(Ui.button(this, "×", v -> closeFile(doc.file.uri.toString())), new LinearLayout.LayoutParams(Ui.dp(this, 38), -1));
-            tab.setOnTouchListener(new TabDrag(tab, doc));
-            tabList.addView(tab, new LinearLayout.LayoutParams(Ui.dp(this, 175), -1));
+            tab.setBackground(Ui.pressable(active ? Ui.PAPER : Ui.PANEL, 0));
+            TextView name = Ui.text(this, doc.file.name + (doc.dirty() ? " ●" : ""), 13, active ? Ui.INK : Ui.MUTED);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            name.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 4), 0);
+            tab.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
+            ImageView close = Ui.icon(this, R.drawable.ic_close, 14, active ? Ui.MUTED : Ui.MUTED);
+            close.setPadding(Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7));
+            close.setBackground(Ui.pressable(0, 0));
+            close.setOnClickListener(v -> closeFile(doc.file.uri.toString()));
+            tab.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 28), -1));
+            holder.addView(tab, new FrameLayout.LayoutParams(-1, -1));
+            if (active) {
+                View bar = new View(this);
+                bar.setBackgroundColor(Ui.ACCENT);
+                holder.addView(bar, new FrameLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, 2)), Gravity.BOTTOM));
+            }
+            tab.setOnTouchListener(new TabDrag(holder, doc));
+            tabList.addView(holder, new LinearLayout.LayoutParams(Ui.dp(this, compact ? 150 : 172), -1));
         }
         refreshStatus();
     }
@@ -653,15 +845,20 @@ public class MainActivity extends Activity {
     }
 
     private void refreshSampleTabs() {
-        if (sampleTabList == null) return; sampleTabList.removeAllViews();
+        if (sampleTabList == null) return;
+        sampleTabList.removeAllViews();
         for (Models.Sample sample : samples) {
+            boolean active = sample.id.equals(selectedSampleId);
             Models.SampleResult verdict = verdictOf(sample.id);
-            String label = sample.name + (verdict == null ? "" : "  " + verdict.verdict);
-            TextView tab = Ui.text(this, label, 11, verdict != null ? verdictColor(verdict.verdict) : (sample.id.equals(selectedSampleId) ? Ui.ACCENT : Ui.MUTED));
-            tab.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
-            tab.setBackground(Ui.ripple(this, sample.id.equals(selectedSampleId) ? Ui.ALT : Ui.PANEL, 6));
-            tab.setOnClickListener(v -> { selectedSampleId = sample.id; refreshSampleTabs(); showSelectedSample(); });
-            sampleTabList.addView(tab, new LinearLayout.LayoutParams(-2, -1));
+            LinearLayout chip = Ui.row(this);
+            chip.setBackground(Ui.pressable(active ? Ui.SELECTED : 0, 0));
+            TextView label = Ui.text(this, sample.name, 13,
+                    verdict != null ? verdictColor(verdict.verdict) : (active ? Ui.INK : Ui.MUTED));
+            label.setSingleLine(true);
+            label.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
+            chip.addView(label, new LinearLayout.LayoutParams(-2, -1));
+            chip.setOnClickListener(v -> { selectedSampleId = sample.id; refreshSampleTabs(); showSelectedSample(); });
+            sampleTabList.addView(chip, new LinearLayout.LayoutParams(-2, Ui.dp(this, 30)));
         }
         showSelectedSample();
     }
@@ -746,9 +943,13 @@ public class MainActivity extends Activity {
     }
 
     private View logView(String text) {
-        ScrollView vertical = new ScrollView(this); HorizontalScrollView horizontal = new HorizontalScrollView(this);
-        TextView view = Ui.text(this, text, 12, Ui.TEXT); Ui.mono(view); view.setTextIsSelectable(true); view.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 8));
-        horizontal.addView(view); vertical.addView(horizontal); return vertical;
+        ScrollView vertical = new ScrollView(this);
+        vertical.setBackgroundColor(Ui.PAPER);
+        HorizontalScrollView horizontal = new HorizontalScrollView(this);
+        TextView view = Ui.output(this, text);
+        horizontal.addView(view);
+        vertical.addView(horizontal);
+        return vertical;
     }
 
     private void refreshStatus() {
@@ -756,8 +957,9 @@ public class MainActivity extends Activity {
         if (System.currentTimeMillis() < hintUntil) return;
         statusText.setTextColor(Ui.MUTED);
         Models.Document doc = getActive();
-        String env = toolchain.installed() ? (toolchainVersion.isEmpty() ? "clang ✓" : shortVersion()) : "clang ✗";
-        statusText.setText((doc == null ? "无文件" : doc.file.relativePath) + "   ·   C11 / C++11   ·   " + env + "   ·   " + (int)store.fontSize() + "sp");
+        String env = toolchain.installed() ? (toolchainVersion.isEmpty() ? "clang ✓" : shortVersion()) : "clang 未安装";
+        String path = doc == null ? "未打开文件" : doc.file.relativePath;
+        statusText.setText(path + "   ·   " + env + "   ·   " + (int) store.fontSize() + "sp");
     }
 
     private String shortVersion() {
@@ -983,7 +1185,7 @@ public class MainActivity extends Activity {
 
     private void showNewFile() {
         EditText input = Ui.edit(this, "solution.cpp", true); input.setSingleLine(true); input.setText("solution.cpp");
-        new AlertDialog.Builder(this).setTitle("新建源文件").setView(input).setPositiveButton("创建", (d, w) -> {
+        dialogBuilder().setTitle("新建源文件").setView(input).setPositiveButton("创建", (d, w) -> {
             io.execute(() -> {
                 try { Models.SourceFile created = workspace.createFile(input.getText().toString().trim(), ""); runOnUiThread(() -> { refreshFiles(); openFile(created); }); }
                 catch (Exception e) { runOnUiThread(() -> toast("创建失败：" + e.getMessage())); }
@@ -1025,7 +1227,7 @@ public class MainActivity extends Activity {
         content.addView(logScroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 130)));
 
         ScrollView scroll = new ScrollView(this); scroll.addView(content);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = dialogBuilder()
                 .setTitle("编译环境")
                 .setView(scroll)
                 .setPositiveButton("一键安装 / 修复", null)
@@ -1046,6 +1248,9 @@ public class MainActivity extends Activity {
             });
         });
         dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(Ui.background(Ui.PANEL, 0));
+        }
     }
 
     private void updateEnvironmentStatus(TextView status, TextView detail) {
@@ -1110,6 +1315,13 @@ public class MainActivity extends Activity {
                 });
             });
         });
+    }
+
+    /** 对话框跟随深浅主题，浅色时用 Light 主题，标题与按钮才读得清。 */
+    private AlertDialog.Builder dialogBuilder() {
+        return new AlertDialog.Builder(this, Ui.dark
+                ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert);
     }
 
     private void pickWorkspace() { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_WORKSPACE); }
@@ -1186,6 +1398,29 @@ public class MainActivity extends Activity {
     }
 
     private void disposeEditor() { if (editor != null) { editor.editor.release(); editor = null; } }
+
+    /** 设置页可能改了主题、字号、行号或符号栏，回来时对齐并重建。 */
+    @Override protected void onResume() {
+        super.onResume();
+        boolean wantDark = resolveDark();
+        if (wantDark != Ui.dark) {
+            Ui.applyTheme(wantDark);
+            if (workspace != null && !workspace.path.isEmpty()) buildIde();
+            else showWelcome(null);
+            return;
+        }
+        if (editor != null) {
+            editor.editor.setLineNumberEnabled(store.lineNumbers());
+            editor.editor.setWordwrap(store.wordWrap());
+            editor.editor.setTextSize(store.fontSize());
+        }
+        boolean wantSymbols = store.symbolBarVisible(compact);
+        if (showSymbols != wantSymbols) {
+            showSymbols = wantSymbols;
+            animateSymbolBar(showSymbols);
+        }
+        refreshStatus();
+    }
     @Override protected void onPause() { saveActive(false); super.onPause(); }
     @Override protected void onDestroy() {
         polling = false; stopRequested = true;

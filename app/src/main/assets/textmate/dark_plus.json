@@ -3,12 +3,12 @@
   "type": "dark",
   "colors": {
     "editor.background": "#1E1E1E",
-    "editor.foreground": "#D4D4D4",
+    "editor.foreground": "#ECEFF3",
     "editor.lineHighlightBackground": "#2A2A2A",
-    "editor.selectionBackground": "#264F78",
-    "editorLineNumber.foreground": "#858585",
-    "editorLineNumber.activeForeground": "#C6C6C6",
-    "editorCursor.foreground": "#AEAFAD",
+    "editor.selectionBackground": "#243750",
+    "editorLineNumber.foreground": "#6E7681",
+    "editorLineNumber.activeForeground": "#C8CDD4",
+    "editorCursor.foreground": "#69AEFF",
     "editorWhitespace.foreground": "#3B3B3B"
   },
   "tokenColors": [

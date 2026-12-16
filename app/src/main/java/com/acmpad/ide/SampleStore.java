@@ -59,4 +59,12 @@ public final class SampleStore {
     /** Remembered symbol bar state; until the user toggles it, the default follows the layout. */
     public boolean symbolBarVisible(boolean fallback) { return prefs.getBoolean("symbolBar", fallback); }
     public void saveSymbolBar(boolean visible) { prefs.edit().putBoolean("symbolBar", visible).apply(); }
+
+    /** 0 = 跟随系统, 1 = 深色, 2 = 浅色。 */
+    public int themeMode() { return prefs.getInt("themeMode", 0); }
+    public void themeMode(int mode) { prefs.edit().putInt("themeMode", mode).apply(); }
+    public boolean lineNumbers() { return prefs.getBoolean("lineNumbers", true); }
+    public void lineNumbers(boolean show) { prefs.edit().putBoolean("lineNumbers", show).apply(); }
+    public boolean wordWrap() { return prefs.getBoolean("wordWrap", false); }
+    public void wordWrap(boolean wrap) { prefs.edit().putBoolean("wordWrap", wrap).apply(); }
 }

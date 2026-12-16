@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="workspace">#FF0D1117</color>
+    <color name="workspace">#FF1E1E1E</color>
+    <color name="panel">#FF252526</color>
+    <color name="ink">#FFECEFF3</color>
+    <color name="muted">#FFABB2BF</color>
+    <color name="accent">#FF69AEFF</color>
+    <color name="rule">#FF3C3D41</color>
 </resources>

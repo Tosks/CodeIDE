@@ -14,6 +14,7 @@ import org.eclipse.tm4e.core.registry.IThemeSource;
 
 public final class EditorController {
     private static boolean initialized;
+    private static String currentTheme;
     public final AcmCodeEditor editor;
 
     public EditorController(Context context) throws Exception {
@@ -104,14 +105,24 @@ public final class EditorController {
     }
 
     private static synchronized void initialize(Context context) throws Exception {
-        if (initialized) return;
-        FileProviderRegistry.getInstance().addFileProvider(new AssetsFileResolver(context.getApplicationContext().getAssets()));
-        String themePath = "textmate/dark_plus.json";
-        ThemeModel model = new ThemeModel(IThemeSource.fromInputStream(FileProviderRegistry.getInstance().tryGetInputStream(themePath), themePath, null), "dark-plus");
-        model.setDark(true);
+        if (!initialized) {
+            FileProviderRegistry.getInstance().addFileProvider(new AssetsFileResolver(context.getApplicationContext().getAssets()));
+            load("textmate/dark_plus.json", "dark-plus", true);
+            load("textmate/light_plus.json", "light-plus", false);
+            GrammarRegistry.getInstance().loadGrammars("textmate/languages.json");
+            initialized = true;
+        }
+        String theme = Ui.dark ? "dark-plus" : "light-plus";
+        if (!theme.equals(currentTheme)) {
+            ThemeRegistry.getInstance().setTheme(theme);
+            currentTheme = theme;
+        }
+    }
+
+    private static void load(String path, String name, boolean dark) throws Exception {
+        ThemeModel model = new ThemeModel(
+                IThemeSource.fromInputStream(FileProviderRegistry.getInstance().tryGetInputStream(path), path, null), name);
+        model.setDark(dark);
         ThemeRegistry.getInstance().loadTheme(model);
-        ThemeRegistry.getInstance().setTheme("dark-plus");
-        GrammarRegistry.getInstance().loadGrammars("textmate/languages.json");
-        initialized = true;
     }
 }

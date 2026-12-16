@@ -3,19 +3,17 @@ package com.acmpad.ide;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Bottom strip of common C/C++ symbols. Keys never take focus, so tapping one keeps the soft
- * keyboard attached to the code editor.
+ * 底部符号条：常见 C/C++ 符号与运算符。按键不抢焦点，点按后软键盘仍挂在编辑器上。
  */
 public final class SymbolBar {
 
-    /** Single punctuation and operators first, then the multi-character tokens used most in contest code. */
+    /** 单个标点在前，后面是刷题高频的多字符运算符。 */
     public static final String[] SYMBOLS = {
             "{", "}", "(", ")", "[", "]", ";", ",", ".", ":", "?", "#", "\"", "'",
             "<", ">", "=", "+", "-", "*", "/", "%", "!", "&", "|", "^", "~", "_", "\\",
@@ -32,57 +30,46 @@ public final class SymbolBar {
     public static LinearLayout create(Context context, Listener listener) {
         LinearLayout bar = Ui.row(context);
         bar.setBackgroundColor(Ui.PANEL);
-        bar.setPadding(Ui.dp(context, 4), 0, Ui.dp(context, 2), 0);
+        bar.setPadding(Ui.dp(context, 2), 0, 0, 0);
 
         HorizontalScrollView scroller = new HorizontalScrollView(context);
         scroller.setHorizontalScrollBarEnabled(false);
-        scroller.setBackgroundColor(Ui.PANEL);
+        scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout keys = Ui.row(context);
+        keys.setPadding(0, Ui.dp(context, 4), 0, Ui.dp(context, 4));
         for (String symbol : SYMBOLS) {
             TextView key = key(context, symbol);
             key.setOnClickListener(v -> listener.onSymbol(symbol));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Ui.dp(context, 40));
-            lp.rightMargin = Ui.dp(context, 4);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -1);
+            lp.rightMargin = Ui.dp(context, 2);
             keys.addView(key, lp);
         }
         scroller.addView(keys, new HorizontalScrollView.LayoutParams(-2, -1));
         bar.addView(scroller, new LinearLayout.LayoutParams(0, -1, 1f));
-        bar.addView(Ui.divider(context, true));
+        bar.addView(Ui.vrule(context));
 
         TextView close = key(context, "×");
         close.setTextColor(Ui.MUTED);
         close.setContentDescription("收起符号栏");
         close.setOnClickListener(v -> listener.onClose());
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(Ui.dp(context, 42), Ui.dp(context, 40));
-        closeLp.leftMargin = Ui.dp(context, 4);
-        bar.addView(close, closeLp);
+        bar.addView(close, new LinearLayout.LayoutParams(Ui.dp(context, 40), -1));
         return bar;
     }
 
-    /** Compact key that never takes focus, so the keyboard stays bound to the editor. */
+    /** 紧凑按键：不抢焦点，键盘留在编辑器上；只有水波纹，不做缩放。 */
     private static TextView key(Context context, String label) {
         TextView key = new TextView(context);
         key.setText(label);
         key.setTextSize(14);
-        key.setTextColor(Ui.TEXT);
+        key.setTextColor(Ui.INK);
         key.setTypeface(Typeface.MONOSPACE);
         key.setGravity(Gravity.CENTER);
         key.setSingleLine(true);
-        key.setMinWidth(Ui.dp(context, 42));
-        key.setPadding(Ui.dp(context, 10), 0, Ui.dp(context, 10), 0);
+        key.setMinWidth(Ui.dp(context, 34));
+        key.setPadding(Ui.dp(context, 8), 0, Ui.dp(context, 8), 0);
         key.setFocusable(false);
         key.setFocusableInTouchMode(false);
-        key.setBackground(Ui.ripple(context, Ui.ALT, 8));
-        key.setOnTouchListener((v, event) -> {
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    v.animate().scaleX(.92f).scaleY(.92f).setDuration(70).start(); break;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(120).start(); break;
-            }
-            return false;
-        });
+        key.setBackground(Ui.pressable(0, 0));
         return key;
     }
 }
