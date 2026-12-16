@@ -97,6 +97,8 @@ public class MainActivity extends Activity {
     private EditText findQuery;
     private EditText replaceQuery;
     private ImageView runButton;
+    private TextView outputFootLabel;
+    private boolean appliedDark = true;
 
     private String activeUri;
     private String selectedSampleId;
@@ -122,6 +124,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         store = new SampleStore(this);
         Ui.applyTheme(resolveDark());
+        appliedDark = Ui.dark;
         workspace = new Workspace(this);
         runner = new TermuxRunner(this);
         toolchain = new Toolchain(this);
@@ -214,6 +217,14 @@ public class MainActivity extends Activity {
 
     private void buildIde() {
         disposeEditor();
+        appliedDark = Ui.dark;
+        if (terminalView != null) {
+            terminalView.detach();
+            if (terminalView.getParent() instanceof android.view.ViewGroup) {
+                ((android.view.ViewGroup) terminalView.getParent()).removeView(terminalView);
+            }
+            terminalView = null;
+        }
         root = Ui.column(this);
         root.setBackgroundColor(Ui.PAPER);
         buildToolbar();
@@ -458,15 +469,21 @@ public class MainActivity extends Activity {
         LinearLayout header = Ui.row(this);
         outputTabs.clear();
         outputTabBars.clear();
-        header.addView(outputTab("输出", TAB_OUTPUT));
-        header.addView(outputTab("问题", TAB_PROBLEMS));
-        header.addView(outputTab("编译日志", TAB_COMPILE));
-        header.addView(outputTab("终端", TAB_TERMINAL));
-        View spacer = new View(this);
-        header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
+        LinearLayout tabRow = Ui.row(this);
+        tabRow.addView(outputTab("输出", TAB_OUTPUT));
+        tabRow.addView(outputTab("问题", TAB_PROBLEMS));
+        tabRow.addView(outputTab("编译日志", TAB_COMPILE));
+        tabRow.addView(outputTab("终端", TAB_TERMINAL));
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        tabScroll.addView(tabRow, new HorizontalScrollView.LayoutParams(-2, -1));
+        header.addView(tabScroll, new LinearLayout.LayoutParams(0, -1, 1));
         runStateText = Ui.text(this, runMessage, 12, Ui.MUTED);
         runStateText.setSingleLine(true);
-        runStateText.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        runStateText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        runStateText.setMaxWidth(Ui.dp(this, compact ? 84 : 180));
+        runStateText.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
         header.addView(runStateText, new LinearLayout.LayoutParams(-2, -1));
         ImageView copy = Ui.iconButton(this, R.drawable.ic_copy, Ui.MUTED, v -> copy("output", currentOutputText()));
         copy.setPadding(Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13));
@@ -484,15 +501,19 @@ public class MainActivity extends Activity {
         bottomPanel.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(this, 250)));
     }
 
-    /** 输出面板的页签：选中时文字转正文色并亮起底部 2dp 指示条。 */
+    /** 输出面板的页签：选中时文字转正文色并亮起底部 2dp 指示条；点击区域是整块 holder。 */
     private View outputTab(String label, int tab) {
         FrameLayout holder = new FrameLayout(this);
+        holder.setBackground(Ui.pressable(0, 0));
+        holder.setClickable(true);
+        holder.setFocusable(false);
+        holder.setOnClickListener(v -> openTab(tab));
         TextView view = Ui.text(this, label, 13, tab == outputTab ? Ui.INK : Ui.MUTED);
         view.setGravity(Gravity.CENTER);
         view.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 14), 0);
-        view.setBackground(Ui.pressable(0, 0));
-        view.setOnClickListener(v -> openTab(tab));
-        holder.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        view.setClickable(false);
+        view.setDuplicateParentStateEnabled(true);
+        holder.addView(view, new FrameLayout.LayoutParams(-2, -1));
         View bar = new View(this);
         bar.setBackgroundColor(Ui.ACCENT);
         bar.setVisibility(tab == outputTab ? View.VISIBLE : View.GONE);
@@ -549,10 +570,12 @@ public class MainActivity extends Activity {
         statusText.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
         statusText.setOnClickListener(v -> showEnvironment(null));
         bar.addView(statusText, new LinearLayout.LayoutParams(0, -1, 1));
-        bar.addView(Ui.footAction(this, R.drawable.ic_document, outputVisible ? "收起" : "输出", v -> {
+        LinearLayout outputFoot = Ui.footAction(this, R.drawable.ic_document, outputVisible ? "收起" : "输出", v -> {
             outputVisible = !outputVisible;
             refreshVisibility();
-        }), new LinearLayout.LayoutParams(-2, -1));
+        });
+        outputFootLabel = (TextView) outputFoot.getChildAt(outputFoot.getChildCount() - 1);
+        bar.addView(outputFoot, new LinearLayout.LayoutParams(-2, -1));
         bar.addView(Ui.footAction(this, R.drawable.ic_console, "终端", v -> openTab(TAB_TERMINAL)), new LinearLayout.LayoutParams(-2, -1));
         status.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.FOOTER)));
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
@@ -564,6 +587,7 @@ public class MainActivity extends Activity {
         if (leftRule != null) leftRule.setVisibility(showFiles ? View.VISIBLE : View.GONE);
         if (rightRule != null) rightRule.setVisibility(showSamples ? View.VISIBLE : View.GONE);
         animateBottomPanel(outputVisible);
+        if (outputFootLabel != null) outputFootLabel.setText(outputVisible ? "收起" : "输出");
         animateSymbolBar(showSymbols);
         if (runButton != null) {
             runButton.setImageResource(isRunning() ? R.drawable.ic_stop : R.drawable.ic_run);
@@ -691,9 +715,8 @@ public class MainActivity extends Activity {
             LinearLayout row = Ui.row(this);
             row.setBackground(Ui.pressable(active ? Ui.SELECTED : 0, 0));
             String lower = file.name.toLowerCase();
-            boolean code = lower.endsWith(".c") || lower.endsWith(".cpp") || lower.endsWith(".cc")
-                    || lower.endsWith(".h") || lower.endsWith(".hpp") || lower.endsWith(".java");
-            ImageView icon = Ui.icon(this, code ? R.drawable.ic_java : R.drawable.ic_document, 16,
+            boolean java = lower.endsWith(".java");
+            ImageView icon = Ui.icon(this, java ? R.drawable.ic_java : R.drawable.ic_document, 16,
                     active ? Ui.ACCENT : Ui.MUTED);
             LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(Ui.dp(this, 16), Ui.dp(this, 16));
             iconParams.leftMargin = Ui.dp(this, 12 + Math.min(depth, 6) * 12);
@@ -904,7 +927,9 @@ public class MainActivity extends Activity {
             HorizontalScrollView scroll = new HorizontalScrollView(this); scroll.setHorizontalScrollBarEnabled(false); LinearLayout list = Ui.row(this);
             for (Models.SampleResult result : results) {
                 String label = result.sampleName + " · " + result.timeMs + "ms · " + (result.judged() ? result.verdict : result.state);
-                android.widget.Button item = Ui.button(this, label, result.judged() ? verdictColor(result.verdict) : Ui.ALT, v -> { selectedResultId = result.sampleId; refreshOutput(); });
+                android.widget.Button item = Ui.button(this, label, Ui.ALT,
+                        result.judged() ? verdictColor(result.verdict) : Ui.INK,
+                        v -> { selectedResultId = result.sampleId; refreshOutput(); });
                 list.addView(item, new LinearLayout.LayoutParams(-2, Ui.dp(this, 40)));
             }
             scroll.addView(list); column.addView(scroll, new LinearLayout.LayoutParams(-1, Ui.dp(this, 44)));
@@ -1387,9 +1412,11 @@ public class MainActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         boolean nextCompact = getResources().getDisplayMetrics().widthPixels
                 / getResources().getDisplayMetrics().density < 560;
-        if (nextCompact == compact) return;
+        boolean wantDark = resolveDark();
+        if (nextCompact == compact && wantDark == appliedDark) return;
         compact = nextCompact;
         saveActive(false);
+        if (wantDark != appliedDark) { appliedDark = wantDark; Ui.applyTheme(wantDark); }
         showFiles = !compact;
         showSamples = !compact;
         showSymbols = store.symbolBarVisible(compact);
@@ -1403,8 +1430,11 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         boolean wantDark = resolveDark();
-        if (wantDark != Ui.dark) {
+        if (wantDark != appliedDark) {
+            appliedDark = wantDark;
             Ui.applyTheme(wantDark);
+            Models.Document active = getActive();
+            if (active != null && editor != null) active.content = editor.text();
             if (workspace != null && !workspace.path.isEmpty()) buildIde();
             else showWelcome(null);
             return;

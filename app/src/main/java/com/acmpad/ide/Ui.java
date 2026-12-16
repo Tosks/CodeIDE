@@ -76,7 +76,7 @@ public final class Ui {
             MUTED = 0xFF5C697C;
             ACCENT = 0xFF1465D4;
             GREEN = 0xFF1F7A34;
-            RED = 0xFFC32632;
+            RED = 0xFFB4564F;
             YELLOW = 0xFF946200;
             SELECTED = 0xFFE9F2FF;
             SHADE = 0x33101A2A;
@@ -219,11 +219,14 @@ public final class Ui {
         return b;
     }
 
-    /** 直角水波纹；背景传 0 表示透明。 */
+    /** 直角底 + 圆形水波纹（椭圆遮罩铺满控件，波纹按触点在圆内扩散）；背景传 0 表示透明。 */
     public static Drawable pressable(int color, float radiusDp) {
         GradientDrawable shape = background(color, radiusDp);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            return new RippleDrawable(ColorStateList.valueOf(dark ? 0x26FFFFFF : 0x1A000000), shape, null);
+            GradientDrawable mask = new GradientDrawable();
+            mask.setShape(GradientDrawable.OVAL);
+            mask.setColor(0xFFFFFFFF);
+            return new RippleDrawable(ColorStateList.valueOf(dark ? 0x42FFFFFF : 0x26000000), shape, mask);
         }
         return shape;
     }
