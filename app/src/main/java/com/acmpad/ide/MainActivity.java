@@ -614,10 +614,10 @@ public class MainActivity extends Activity {
         status.addView(Ui.rule(this), new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, .5f))));
         LinearLayout bar = Ui.row(this);
         statusBarRow = bar;
-        statusText = Ui.text(this, "", 12, Ui.MUTED);
+        statusText = Ui.text(this, "", 11, Ui.MUTED);
         statusText.setSingleLine(true);
         statusText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        statusText.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
+        statusText.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 6), 0);
         statusText.setOnClickListener(v -> showEnvironment(null));
         bar.addView(statusText, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout outputFoot = Ui.footAction(this, R.drawable.ic_document, outputVisible ? "收起" : "输出", v -> {
@@ -627,7 +627,7 @@ public class MainActivity extends Activity {
         outputFootLabel = (TextView) outputFoot.getChildAt(outputFoot.getChildCount() - 1);
         bar.addView(outputFoot, new LinearLayout.LayoutParams(-2, -1));
         bar.addView(Ui.footAction(this, R.drawable.ic_console, "终端", v -> openTab(TAB_TERMINAL)), new LinearLayout.LayoutParams(-2, -1));
-        status.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, Ui.FOOTER)));
+        status.addView(bar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 30)));
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
     }
 
