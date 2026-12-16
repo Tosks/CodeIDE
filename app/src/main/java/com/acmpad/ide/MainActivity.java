@@ -608,7 +608,8 @@ public class MainActivity extends Activity {
     }
 
     private void buildStatusBar() {
-        LinearLayout status = Ui.row(this);
+        // 纵向容器：横向会把 match_parent 的分隔线拉满整行，把下面那行内容挤成 0 宽。
+        LinearLayout status = Ui.column(this);
         status.setBackgroundColor(Ui.PANEL);
         status.addView(Ui.rule(this), new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, .5f))));
         LinearLayout bar = Ui.row(this);
