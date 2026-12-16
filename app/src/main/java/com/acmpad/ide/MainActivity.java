@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
     private LinearLayout leftPanel;
     private LinearLayout rightPanel;
     private LinearLayout bottomPanel;
+    private LinearLayout symbolBar;
     private LinearLayout fileList;
     private LinearLayout tabList;
     private HorizontalScrollView tabScroller;
@@ -106,6 +107,7 @@ public class MainActivity extends Activity {
     private boolean outputVisible = true;
     private boolean showFiles = true;
     private boolean showSamples = true;
+    private boolean showSymbols;
     private boolean compact;
     private boolean updatingSample;
     private boolean polling;
@@ -123,6 +125,7 @@ public class MainActivity extends Activity {
         selectedSampleId = samples.get(0).id;
         compact = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density < 560;
         if (compact) { showFiles = false; showSamples = false; }
+        showSymbols = store.symbolBarVisible(compact);
         String saved = store.workspace();
         if (saved == null) showWelcome(null);
         else openWorkspace(Uri.parse(saved));
@@ -183,6 +186,8 @@ public class MainActivity extends Activity {
         root.addView(main, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(Ui.divider(this, false));
         buildOutputPanel(); root.addView(bottomPanel);
+        buildSymbolBar();
+        root.addView(symbolBar, new LinearLayout.LayoutParams(-1, Ui.dp(this, 46)));
         buildStatusBar();
         setContentView(root);
         applySystemBarInsets();
@@ -243,6 +248,7 @@ public class MainActivity extends Activity {
         actions.addView(Ui.button(this, "保存", v -> saveActive(true)));
         actions.addView(Ui.button(this, "格式化", v -> formatDocument()));
         actions.addView(Ui.button(this, "样例", v -> { showSamples = !showSamples; refreshVisibility(); }));
+        actions.addView(Ui.button(this, "符号", v -> toggleSymbolBar()));
         actions.addView(Ui.button(this, "全部运行", v -> runSamples(copySamples(samples))));
         if (!compact) {
             runButton = Ui.button(this, "运行", Ui.ACCENT, v -> runSelected());
@@ -355,6 +361,30 @@ public class MainActivity extends Activity {
         bottomPanel.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(this, 250)));
     }
 
+    /** Common C/C++ symbols; off by default on tablets, on by default on narrow screens. */
+    private void buildSymbolBar() {
+        symbolBar = SymbolBar.create(this, new SymbolBar.Listener() {
+            @Override public void onSymbol(String symbol) {
+                if (editor == null || getActive() == null) { hintNeutral("请先打开 C/C++ 源文件"); return; }
+                editor.editor.requestFocus();
+                editor.editor.insertSymbol(symbol);
+            }
+            @Override public void onClose() { setSymbolBarVisible(false); }
+        });
+        symbolBar.setTag(showSymbols);
+        symbolBar.setVisibility(showSymbols ? View.VISIBLE : View.GONE);
+    }
+
+    private void toggleSymbolBar() { setSymbolBarVisible(!showSymbols); }
+
+    private void setSymbolBarVisible(boolean show) {
+        if (showSymbols == show) { refreshVisibility(); return; }
+        showSymbols = show;
+        store.saveSymbolBar(show);
+        refreshVisibility();
+        hintNeutral(show ? "符号栏已开启" : "符号栏已关闭");
+    }
+
     private void openTab(int tab) { outputTab = tab; outputVisible = true; refreshVisibility(); refreshOutput(); }
 
     private void buildStatusBar() {
@@ -370,6 +400,7 @@ public class MainActivity extends Activity {
         animateSidePanel(leftPanel, showFiles, -1);
         animateSidePanel(rightPanel, showSamples, 1);
         animateBottomPanel(outputVisible);
+        animateSymbolBar(showSymbols);
         if (runButton != null) runButton.setText(isRunning() ? "运行中" : "运行");
         if (envButton != null) {
             boolean ready = toolchain.installed();
@@ -393,6 +424,25 @@ public class MainActivity extends Activity {
         } else {
             panel.animate().alpha(0f).translationX(Ui.dp(this, 16 * direction)).setDuration(130)
                     .withEndAction(() -> { panel.setVisibility(View.GONE); panel.setAlpha(1f); panel.setTranslationX(0f); })
+                    .start();
+        }
+    }
+
+    /** Slides the symbol strip up from the bottom edge instead of popping it in. */
+    private void animateSymbolBar(boolean show) {
+        if (symbolBar == null) return;
+        if (alreadyHeadingTo(symbolBar, show)) return;
+        symbolBar.setTag(show);
+        symbolBar.animate().cancel();
+        if (show) {
+            symbolBar.setVisibility(View.VISIBLE);
+            symbolBar.setAlpha(0f);
+            symbolBar.setTranslationY(Ui.dp(this, 16));
+            symbolBar.animate().alpha(1f).translationY(0f).setDuration(180)
+                    .setInterpolator(new DecelerateInterpolator(2f)).start();
+        } else {
+            symbolBar.animate().alpha(0f).translationY(Ui.dp(this, 16)).setDuration(130)
+                    .withEndAction(() -> { symbolBar.setVisibility(View.GONE); symbolBar.setAlpha(1f); symbolBar.setTranslationY(0f); })
                     .start();
         }
     }
@@ -1130,6 +1180,7 @@ public class MainActivity extends Activity {
         saveActive(false);
         showFiles = !compact;
         showSamples = !compact;
+        showSymbols = store.symbolBarVisible(compact);
         if (workspace == null || workspace.path.isEmpty()) { showWelcome(null); return; }
         buildIde();
     }

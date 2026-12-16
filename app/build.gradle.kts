@@ -10,8 +10,8 @@ android {
         applicationId = "com.acmpad.ide"
         minSdk = 26
         targetSdk = 28
-        versionCode = 17
-        versionName = "1.0.1"
+        versionCode = 18
+        versionName = "1.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }

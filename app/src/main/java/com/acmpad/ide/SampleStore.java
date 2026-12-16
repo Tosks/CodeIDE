@@ -56,4 +56,7 @@ public final class SampleStore {
     public void workspace(String uri) { prefs.edit().putString("workspace", uri).apply(); }
     public float fontSize() { return Math.max(10, Math.min(30, prefs.getFloat("fontSize", 15))); }
     public void fontSize(float size) { prefs.edit().putFloat("fontSize", size).apply(); }
+    /** Remembered symbol bar state; until the user toggles it, the default follows the layout. */
+    public boolean symbolBarVisible(boolean fallback) { return prefs.getBoolean("symbolBar", fallback); }
+    public void saveSymbolBar(boolean visible) { prefs.edit().putBoolean("symbolBar", visible).apply(); }
 }

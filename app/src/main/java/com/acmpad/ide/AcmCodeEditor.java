@@ -102,6 +102,44 @@ public final class AcmCodeEditor extends CodeEditor {
         }
     }
 
+    /**
+     * Inserts a symbol tapped on the bottom bar. Single characters go through the same rules as
+     * keyboard input, so tapping a bracket or quote behaves exactly like typing it; longer tokens
+     * are inserted verbatim.
+     */
+    public void insertSymbol(String symbol) {
+        if (symbol == null || symbol.isEmpty()) return;
+        if (symbol.length() == 1 && handle(symbol)) return;
+        insertRaw(symbol);
+    }
+
+    /** Replaces the selection (or inserts at the caret) and leaves the caret after the text. */
+    private boolean insertRaw(String text) {
+        Cursor cursor = getCursor();
+        Content content = getText();
+        int startLine = cursor.getLeftLine();
+        if (startLine < 0 || startLine >= content.getLineCount()) return false;
+        int startColumn = cursor.getLeftColumn();
+        int endLine = cursor.getRightLine();
+        int endColumn = cursor.getRightColumn();
+        transforming = true;
+        try {
+            content.replace(startLine, startColumn, endLine, endColumn, text);
+            int line = startLine;
+            int column = startColumn;
+            for (int i = 0; i < text.length(); i++) {
+                if (text.charAt(i) == '\n') { line++; column = 0; } else column++;
+            }
+            setSelection(line, column);
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            transforming = false;
+        }
+        ensureSelectionVisible();
+        return true;
+    }
+
     /** Enter keeps the current indentation and adds a level when the line opens a block. */
     private boolean newline() {
         Cursor cursor = getCursor();

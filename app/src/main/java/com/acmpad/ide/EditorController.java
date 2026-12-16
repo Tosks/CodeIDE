@@ -14,7 +14,7 @@ import org.eclipse.tm4e.core.registry.IThemeSource;
 
 public final class EditorController {
     private static boolean initialized;
-    public final CodeEditor editor;
+    public final AcmCodeEditor editor;
 
     public EditorController(Context context) throws Exception {
         initialize(context);
