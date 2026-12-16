@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
     private void showWelcome(String error) {
         disposeEditor();
         root = Ui.column(this);
-        root.setBackgroundColor(Ui.PAPER);
+        root.setBackgroundColor(Ui.PANEL);
         LinearLayout center = Ui.column(this);
         center.setGravity(Gravity.CENTER);
         center.setPadding(Ui.dp(this, 40), 0, Ui.dp(this, 40), 0);
@@ -230,7 +230,7 @@ public class MainActivity extends Activity {
             terminalView = null;
         }
         root = Ui.column(this);
-        root.setBackgroundColor(Ui.PAPER);
+        root.setBackgroundColor(Ui.PANEL);
         buildToolbar();
         buildTabs();
         root.addView(Ui.rule(this));
