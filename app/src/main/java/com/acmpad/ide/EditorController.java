@@ -66,7 +66,11 @@ public final class EditorController {
     }
     public void undo() { editor.undo(); }
     public void redo() { editor.redo(); }
-    public void goTo(int line, int column) { editor.requestFocus(); editor.setSelection(Math.max(0, line - 1), Math.max(0, column - 1)); }
+    /** 跳到行列；越界的行/列（例如 note 指向 include 的头文件）夹取到当前文件的有效位置，不再抛异常。 */
+    public void goTo(int line, int column) {
+        editor.requestFocus();
+        restoreCursor(Math.max(0, line - 1), Math.max(0, column - 1));
+    }
 
     public boolean find(String query) {
         if (query == null || query.isEmpty()) return false;

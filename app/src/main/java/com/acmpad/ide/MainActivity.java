@@ -1011,8 +1011,13 @@ public class MainActivity extends Activity {
         if (diagnostics.isEmpty()) { outputContent.addView(logView("没有诊断信息。编译错误会显示在这里，点击可跳转。")); return; }
         ScrollView scroll = new ScrollView(this); LinearLayout list = Ui.column(this);
         for (Models.Diagnostic diagnostic : diagnostics) {
-            TextView item = Ui.text(this, diagnostic.severity + "  " + diagnostic.message + "  [" + diagnostic.line + ":" + diagnostic.column + "]", 12, diagnostic.severity.contains("error") ? Ui.RED : Ui.YELLOW);
-            item.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8)); item.setOnClickListener(v -> { if (editor != null) editor.goTo(diagnostic.line, diagnostic.column); }); list.addView(item);
+            int color = diagnostic.severity.contains("error") ? Ui.RED
+                    : diagnostic.severity.equals("note") ? Ui.MUTED : Ui.YELLOW;
+            TextView item = Ui.text(this, diagnostic.severity + "  " + diagnostic.message + "  [" + diagnostic.line + ":" + diagnostic.column + "]", 12, color);
+            item.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
+            item.setBackground(Ui.pressable(0, 0));
+            item.setOnClickListener(v -> { if (editor == null) return; try { editor.goTo(diagnostic.line, diagnostic.column); } catch (Exception ignored) { toast("该位置不在当前文件中"); } });
+            list.addView(item);
         }
         scroll.addView(list); outputContent.addView(scroll);
     }
@@ -1160,7 +1165,12 @@ public class MainActivity extends Activity {
         samples.remove(selected); selectedSampleId = samples.get(0).id; store.saveSamples(samples); refreshSampleTabs();
     }
 
-    private void runSelected() { Models.Sample sample = selectedSample(); if (sample != null) { List<Models.Sample> one = new ArrayList<>(); one.add(sample.copy()); runSamples(one); } }
+    /** 运行键：自动带着全部样例跑一遍并逐条判题，不再只跑当前选中的那一条。 */
+    private void runSelected() {
+        List<Models.Sample> all = copySamples(samples);
+        if (all.isEmpty()) { toast("请先添加样例"); return; }
+        runSamples(all);
+    }
 
     private void runSamples(List<Models.Sample> requested) {
         if (isRunning()) { toast("已有任务正在运行"); return; }
