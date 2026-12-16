@@ -99,6 +99,10 @@ public class MainActivity extends Activity {
     private ImageView runButton;
     private TextView outputFootLabel;
     private boolean appliedDark = true;
+    private View outputHeader;
+    private View statusBarRow;
+    private float touchDownX, touchDownY;
+    private int touchZone;
 
     private String activeUri;
     private String selectedSampleId;
@@ -257,7 +261,6 @@ public class MainActivity extends Activity {
         buildSamplesPanel();
         main.addView(rightPanel);
         root.addView(main, new LinearLayout.LayoutParams(-1, 0, 1));
-        root.addView(Ui.rule(this));
         buildOutputPanel();
         root.addView(bottomPanel);
         buildSymbolBar();
@@ -466,7 +469,9 @@ public class MainActivity extends Activity {
     private void buildOutputPanel() {
         bottomPanel = Ui.column(this);
         bottomPanel.setBackgroundColor(Ui.PANEL);
+        bottomPanel.addView(Ui.rule(this));
         LinearLayout header = Ui.row(this);
+        outputHeader = header;
         outputTabs.clear();
         outputTabBars.clear();
         LinearLayout tabRow = Ui.row(this);
@@ -559,11 +564,55 @@ public class MainActivity extends Activity {
 
     private void openTab(int tab) { outputTab = tab; outputVisible = true; refreshVisibility(); syncOutputTabs(); refreshOutput(); }
 
+    /** 从底栏上滑调出输出面板，在输出面板标题栏下滑收起；阈值大于 44dp，不会和点击冲突。 */
+    private void openBottomPanel() {
+        outputVisible = true;
+        refreshVisibility();
+        syncOutputTabs();
+        refreshOutput();
+    }
+
+    private int swipeZone(float rawY) {
+        if (statusBarRow != null && statusBarRow.isShown()) {
+            int[] loc = new int[2];
+            statusBarRow.getLocationOnScreen(loc);
+            if (rawY >= loc[1] && rawY <= loc[1] + statusBarRow.getHeight()) return 1;
+        }
+        if (outputVisible && outputHeader != null && outputHeader.isShown()) {
+            int[] loc = new int[2];
+            outputHeader.getLocationOnScreen(loc);
+            if (rawY >= loc[1] && rawY <= loc[1] + outputHeader.getHeight()) return 2;
+        }
+        return 0;
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            touchDownX = ev.getRawX();
+            touchDownY = ev.getRawY();
+            touchZone = swipeZone(touchDownY);
+        } else if (action == MotionEvent.ACTION_UP && touchZone != 0) {
+            float dx = ev.getRawX() - touchDownX;
+            float dy = ev.getRawY() - touchDownY;
+            int threshold = Ui.dp(this, 48);
+            if (Math.abs(dy) > Math.abs(dx)) {
+                if (touchZone == 1 && dy < -threshold) openBottomPanel();
+                else if (touchZone == 2 && dy > threshold) { outputVisible = false; refreshVisibility(); }
+            }
+            touchZone = 0;
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            touchZone = 0;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
     private void buildStatusBar() {
         LinearLayout status = Ui.row(this);
         status.setBackgroundColor(Ui.PANEL);
         status.addView(Ui.rule(this), new LinearLayout.LayoutParams(-1, Math.max(1, Ui.dp(this, .5f))));
         LinearLayout bar = Ui.row(this);
+        statusBarRow = bar;
         statusText = Ui.text(this, "", 12, Ui.MUTED);
         statusText.setSingleLine(true);
         statusText.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
